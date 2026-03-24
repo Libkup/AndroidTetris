@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>俄罗斯方块</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background: #1a1a2e;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* ── 顶部信息栏 ── */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 12px 6px;
+            background: #16213e;
+            flex-shrink: 0;
+        }
+        .stat {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 60px;
+        }
+        .stat-label {
+            font-size: 10px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .stat-value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #00d9ff;
+            line-height: 1.2;
+        }
+        .next-preview {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .next-preview canvas {
+            border-radius: 6px;
+            background: #0f0f1a;
+        }
+
+        /* ── 游戏区域 ── */
+        .game-area {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            padding: 8px 0;
+        }
+        canvas#game {
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0,217,255,0.15);
+        }
+
+        /* ── 开始/暂停按钮（游戏外显示） ── */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+            z-index: 100;
+        }
+        .overlay.hidden { display: none; }
+        .overlay-title {
+            font-size: 36px;
+            font-weight: bold;
+            color: #00d9ff;
+            text-shadow: 0 0 20px rgba(0,217,255,0.5);
+        }
+        .overlay-sub {
+            font-size: 14px;
+            color: #888;
+        }
+        .big-btn {
+            background: #00d9ff;
+            color: #1a1a2e;
+            border: none;
+            padding: 14px 48px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            letter-spacing: 1px;
+        }
+        .big-btn:active { background: #00b8d9; transform: scale(0.97); }
+
+        /* ── 底部控制区 ── */
+        .controls {
+            flex-shrink: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 12px 12px;
+            background: #16213e;
+            gap: 8px;
+        }
+        .ctrl-group {
+            display: flex;
+            gap: 8px;
+        }
+        .ctrl-btn {
+            background: #2a2a4a;
+            border: 2px solid #4a4a6a;
+            border-radius: 12px;
+            color: #fff;
+            font-size: 22px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background 0.1s, transform 0.1s;
+        }
+        .ctrl-btn:active {
+            background: #00d9ff;
+            color: #1a1a2e;
+            transform: scale(0.93);
+        }
+        .ctrl-btn.side {
+            width: 58px;
+            height: 58px;
+        }
+        .ctrl-btn.main {
+            width: 72px;
+            height: 72px;
+            font-size: 28px;
+            background: #1f3460;
+            border-color: #3a5a8a;
+        }
+        .ctrl-btn.main:active {
+            background: #00d9ff;
+            color: #1a1a2e;
+        }
+        .ctrl-btn.down {
+            width: 58px;
+            height: 58px;
+            background: #1f3460;
+            border-color: #3a5a8a;
+        }
+        .ctrl-label {
+            font-size: 9px;
+            color: #666;
+            text-align: center;
+            margin-top: 2px;
+        }
+        .ctrl-cell {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 顶部信息栏 -->
+    <div class="top-bar">
+        <div class="stat">
+            <span class="stat-label">分数</span>
+            <span class="stat-value" id="score">0</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">等级</span>
+            <span class="stat-value" id="level">1</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">行数</span>
+            <span class="stat-value" id="lines">0</span>
+        </div>
+        <div class="next-preview">
+            <span class="stat-label">下一个</span>
+            <canvas id="next" width="60" height="60"></canvas>
+        </div>
+    </div>
+
+    <!-- 游戏区域 -->
+    <div class="game-area">
+        <canvas id="game"></canvas>
+    </div>
+
+    <!-- 开始/暂停遮罩 -->
+    <div class="overlay" id="startOverlay">
+        <div class="overlay-title">俄罗斯方块</div>
+        <div class="overlay-sub">经典益智游戏</div>
+        <button class="big-btn" id="startBtnOverlay">开始游戏</button>
+    </div>
+
+    <div class="overlay hidden" id="pauseOverlay">
+        <div class="overlay-title">已暂停</div>
+        <button class="big-btn" id="resumeBtn">继续</button>
+    </div>
+
+    <!-- 底部控制 -->
+    <div class="controls">
+        <!-- 左侧：左右移 -->
+        <div class="ctrl-group">
+            <div class="ctrl-cell">
+                <button class="ctrl-btn side" id="btnLeft">&#9664;</button>
+            </div>
+            <div class="ctrl-cell">
+                <button class="ctrl-btn side" id="btnRight">&#9654;</button>
+            </div>
+        </div>
+        <!-- 中间：旋转+下落 -->
+        <div class="ctrl-group">
+            <div class="ctrl-cell">
+                <button class="ctrl-btn main" id="btnRotate">&#8635;</button>
+                <div class="ctrl-label">旋转</div>
+            </div>
+            <div class="ctrl-cell">
+                <button class="ctrl-btn down" id="btnDown">&#9660;</button>
+                <div class="ctrl-label">下落</div>
+            </div>
+        </div>
+        <!-- 右侧：硬降+暂停 -->
+        <div class="ctrl-group">
+            <div class="ctrl-cell">
+                <button class="ctrl-btn side" id="btnHardDrop">&#9660;&#9660;</button>
+                <div class="ctrl-label">速降</div>
+            </div>
+            <div class="ctrl-cell">
+                <button class="ctrl-btn side" id="btnPause">&#10074;&#10074;</button>
+                <div class="ctrl-label">暂停</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const gameCanvas = document.getElementById('game');
+        const ctx = gameCanvas.getContext('2d');
+        const nextCanvas = document.getElementById('next');
+        const nextCtx = nextCanvas.getContext('2d');
+
+        const COLS = 10;
+        const ROWS = 20;
+        const COLORS = ['#00d9ff', '#ff6b6b', '#ffd93d', '#6bcb77', '#9b59b6', '#ff9f43', '#3498db'];
+
+        const SHAPES = [
+            [[1,1,1,1]],
+            [[1,1],[1,1]],
+            [[0,1,0],[1,1,1]],
+            [[1,0,0],[1,1,1]],
+            [[0,0,1],[1,1,1]],
+            [[0,1,1],[1,1,0]],
+            [[1,1,0],[0,1,1]]
+        ];
+
+        let BLOCK_SIZE;
+        let board, currentPiece, nextPiece, score, level, lines, gameLoop;
+        let isPaused = false, isGameOver = false;
+
+        function resizeCanvas() {
+            const gameArea = document.querySelector('.game-area');
+            const areaW = gameArea.clientWidth - 16;
+            const areaH = gameArea.clientHeight - 16;
+            const blockW = Math.floor(areaW / COLS);
+            const blockH = Math.floor(areaH / ROWS);
+            BLOCK_SIZE = Math.min(blockW, blockH, 32);
+            gameCanvas.width = COLS * BLOCK_SIZE;
+            gameCanvas.height = ROWS * BLOCK_SIZE;
+            draw();
+        }
+
+        function init() {
+            board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+            score = 0; level = 1; lines = 0;
+            isPaused = false; isGameOver = false;
+            currentPiece = createPiece();
+            nextPiece = createPiece();
+            updateDisplay();
+            resizeCanvas();
+        }
+
+        function createPiece() {
+            const idx = Math.floor(Math.random() * SHAPES.length);
+            const shape = SHAPES[idx];
+            return {
+                shape,
+                color: COLORS[idx],
+                x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2),
+                y: 0
+            };
+        }
+
+        function draw() {
+            const W = gameCanvas.width, H = gameCanvas.height;
+            ctx.fillStyle = '#0f0f1a';
+            ctx.fillRect(0, 0, W, H);
+
+            // Grid lines
+            ctx.strokeStyle = '#1e1e3a';
+            ctx.lineWidth = 1;
+            for (let c = 0; c <= COLS; c++) {
+                ctx.beginPath();
+                ctx.moveTo(c * BLOCK_SIZE, 0);
+                ctx.lineTo(c * BLOCK_SIZE, H);
+                ctx.stroke();
+            }
+            for (let r = 0; r <= ROWS; r++) {
+                ctx.beginPath();
+                ctx.moveTo(0, r * BLOCK_SIZE);
+                ctx.lineTo(W, r * BLOCK_SIZE);
+                ctx.stroke();
+            }
+
+            // Board blocks
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c]) drawBlock(ctx, c, r, board[r][c]);
+                }
+            }
+
+            // Current piece with ghost
+            if (currentPiece && !isGameOver) {
+                let ghostY = currentPiece.y;
+                while (!collidesAt(currentPiece.x, ghostY + 1, currentPiece.shape)) ghostY++;
+                if (ghostY !== currentPiece.y) {
+                    for (let r = 0; r < currentPiece.shape.length; r++) {
+                        for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                            if (currentPiece.shape[r][c]) {
+                                drawBlock(ctx, currentPiece.x + c, ghostY + r, currentPiece.color, 0.25);
+                            }
+                        }
+                    }
+                }
+                for (let r = 0; r < currentPiece.shape.length; r++) {
+                    for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                        if (currentPiece.shape[r][c]) {
+                            drawBlock(ctx, currentPiece.x + c, currentPiece.y + r, currentPiece.color);
+                        }
+                    }
+                }
+            }
+
+            // Next piece preview
+            nextCtx.fillStyle = '#0f0f1a';
+            nextCtx.fillRect(0, 0, 60, 60);
+            if (nextPiece) {
+                const size = 14;
+                const offsetX = (60 - nextPiece.shape[0].length * size) / 2;
+                const offsetY = (60 - nextPiece.shape.length * size) / 2;
+                for (let r = 0; r < nextPiece.shape.length; r++) {
+                    for (let c = 0; c < nextPiece.shape[r].length; c++) {
+                        if (nextPiece.shape[r][c]) {
+                            const bx = offsetX + c * size;
+                            const by = offsetY + r * size;
+                            nextCtx.fillStyle = nextPiece.color;
+                            nextCtx.fillRect(bx + 1, by + 1, size - 2, size - 2);
+                        }
+                    }
+                }
+            }
+        }
+
+        function drawBlock(context, x, y, color, alpha = 1) {
+            const px = x * BLOCK_SIZE, py = y * BLOCK_SIZE, s = BLOCK_SIZE;
+            context.globalAlpha = alpha;
+            context.fillStyle = color;
+            context.fillRect(px + 2, py + 2, s - 4, s - 4);
+            context.fillStyle = 'rgba(255,255,255,0.3)';
+            context.fillRect(px + 2, py + 2, s - 4, 3);
+            context.fillStyle = 'rgba(0,0,0,0.3)';
+            context.fillRect(px + 2, py + s - 5, s - 4, 3);
+            context.globalAlpha = 1;
+        }
+
+        function collidesAt(nx, ny, shape) {
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) {
+                        const x = nx + c, y = ny + r;
+                        if (x < 0 || x >= COLS || y >= ROWS || (y >= 0 && board[y][x])) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function move(dx) {
+            if (isPaused || isGameOver) return;
+            if (!collidesAt(currentPiece.x + dx, currentPiece.y, currentPiece.shape)) {
+                currentPiece.x += dx;
+                draw();
+            }
+        }
+
+        function rotate() {
+            if (isPaused || isGameOver) return;
+            const rotated = currentPiece.shape[0].map((_, i) =>
+                currentPiece.shape.map(row => row[i]).reverse()
+            );
+            // Wall kick
+            for (let offset of [0, -1, 1, -2, 2]) {
+                if (!collidesAt(currentPiece.x + offset, currentPiece.y, rotated)) {
+                    currentPiece.shape = rotated;
+                    currentPiece.x += offset;
+                    draw();
+                    return;
+                }
+            }
+        }
+
+        function drop() {
+            if (isPaused || isGameOver) return;
+            if (!collidesAt(currentPiece.x, currentPiece.y + 1, currentPiece.shape)) {
+                currentPiece.y++;
+                draw();
+            } else {
+                lock();
+            }
+        }
+
+        function hardDrop() {
+            if (isPaused || isGameOver) return;
+            while (!collidesAt(currentPiece.x, currentPiece.y + 1, currentPiece.shape)) currentPiece.y++;
+            lock();
+        }
+
+        function lock() {
+            for (let r = 0; r < currentPiece.shape.length; r++) {
+                for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                    if (currentPiece.shape[r][c]) {
+                        const y = currentPiece.y + r;
+                        if (y >= 0) board[y][currentPiece.x + c] = currentPiece.color;
+                    }
+                }
+            }
+            clearLines();
+            currentPiece = nextPiece;
+            nextPiece = createPiece();
+            if (collidesAt(currentPiece.x, currentPiece.y, currentPiece.shape)) {
+                gameOver();
+            } else {
+                draw();
+            }
+        }
+
+        function clearLines() {
+            let cleared = 0;
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (board[r].every(cell => cell !== 0)) {
+                    board.splice(r, 1);
+                    board.unshift(Array(COLS).fill(0));
+                    cleared++;
+                    r++;
+                }
+            }
+            if (cleared > 0) {
+                const pts = [0, 100, 300, 500, 800];
+                score += pts[cleared] * level;
+                lines += cleared;
+                level = Math.floor(lines / 10) + 1;
+                updateDisplay();
+            }
+        }
+
+        function updateDisplay() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('lines').textContent = lines;
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            clearInterval(gameLoop);
+            alert('游戏结束！得分：' + score + '\n等级：' + level + '\n行数：' + lines);
+            showOverlay('startOverlay');
+        }
+
+        function showOverlay(id) {
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.add('hidden');
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function startGame() {
+            init();
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.add('hidden');
+            if (gameLoop) clearInterval(gameLoop);
+            gameLoop = setInterval(drop, Math.max(100, 1000 - (level - 1) * 80));
+        }
+
+        function togglePause() {
+            if (isGameOver) return;
+            isPaused = !isPaused;
+            if (isPaused) {
+                clearInterval(gameLoop);
+                showOverlay('pauseOverlay');
+            } else {
+                gameLoop = setInterval(drop, Math.max(100, 1000 - (level - 1) * 80));
+            }
+        }
+
+        // Buttons
+        document.getElementById('btnLeft').addEventListener('touchstart', e => { e.preventDefault(); move(-1); });
+        document.getElementById('btnLeft').addEventListener('mousedown', () => move(-1));
+        document.getElementById('btnRight').addEventListener('touchstart', e => { e.preventDefault(); move(1); });
+        document.getElementById('btnRight').addEventListener('mousedown', () => move(1));
+        document.getElementById('btnRotate').addEventListener('touchstart', e => { e.preventDefault(); rotate(); });
+        document.getElementById('btnRotate').addEventListener('mousedown', () => rotate());
+        document.getElementById('btnDown').addEventListener('touchstart', e => { e.preventDefault(); drop(); });
+        document.getElementById('btnDown').addEventListener('mousedown', () => drop());
+        document.getElementById('btnHardDrop').addEventListener('touchstart', e => { e.preventDefault(); hardDrop(); });
+        document.getElementById('btnHardDrop').addEventListener('mousedown', () => hardDrop());
+        document.getElementById('btnPause').addEventListener('touchstart', e => { e.preventDefault(); togglePause(); });
+        document.getElementById('btnPause').addEventListener('mousedown', () => togglePause());
+        document.getElementById('startBtnOverlay').addEventListener('click', startGame);
+        document.getElementById('resumeBtn').addEventListener('click', () => { isPaused = false; showOverlay('startOverlay'); });
+
+        // Keyboard
+        document.addEventListener('keydown', e => {
+            switch(e.key) {
+                case 'ArrowLeft': move(-1); break;
+                case 'ArrowRight': move(1); break;
+                case 'ArrowUp': rotate(); break;
+                case 'ArrowDown': drop(); break;
+                case ' ': hardDrop(); e.preventDefault(); break;
+                case 'p': case 'P': togglePause(); break;
+            }
+        });
+
+        // Canvas swipe
+        let tx = 0, ty = 0;
+        gameCanvas.addEventListener('touchstart', e => {
+            tx = e.touches[0].clientX;
+            ty = e.touches[0].clientY;
+        });
+        gameCanvas.addEventListener('touchend', e => {
+            if (!tx || !ty) return;
+            const dx = e.changedTouches[0].clientX - tx;
+            const dy = e.changedTouches[0].clientY - ty;
+            if (Math.abs(dx) > 25 && Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 1 : -1);
+            else if (Math.abs(dy) > 25 && Math.abs(dy) > Math.abs(dx)) {
+                if (dy > 0) drop(); else rotate();
+            }
+            tx = ty = 0;
+        });
+
+        // Resize on orientation change
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 100));
+
+        // Init
+        init();
+    </script>
+</body>
+</html>
